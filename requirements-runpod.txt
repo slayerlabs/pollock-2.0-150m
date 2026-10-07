@@ -1,0 +1,10 @@
+torch==2.14.0
+numpy==2.5.1
+transformers==5.15.1
+tokenizers==0.22.2
+safetensors==0.8.0
+huggingface_hub==1.31.0
+datasets==5.0.1
+accelerate==1.10.1
+lm_eval==0.4.12
+pillow==12.3.0

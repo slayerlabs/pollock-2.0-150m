@@ -1,0 +1,22 @@
+# Version control and local state
+.git
+.gitignore
+.gitattributes
+.DS_Store
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+
+# Corpus-building tools run on a workstation, not inside the training image.
+tools/data_prep/
+
+# Large or generated artifacts: mount these as volumes instead.
+data/**/*.bin
+data/**/*.pkl
+data/**/tokenizer/
+out*/
+*.pt
+
+# Credentials never enter an image layer.
+secrets/*.env

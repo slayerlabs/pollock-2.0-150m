@@ -1,0 +1,73 @@
+{
+  "artifact": {
+    "decoder": "ByteLevel",
+    "model": "BPE",
+    "path": "tokenizer.json",
+    "pre_tokenizer": "ByteLevel(add_prefix_space=False)",
+    "sha256": "bb96bcd6f0113dada708888d7c74f3327f6e7057268447993287bced04880984",
+    "special_tokens": {
+      "<|endoftext|>": 0,
+      "<|im_end|>": 2,
+      "<|im_start|>": 1
+    },
+    "vocab_size": 49152
+  },
+  "dataset": {
+    "repo_id": "SlayerLab/minimal-en-corpus-2.5b-v2",
+    "revision": "49916cc28d24a2fcb3f48c28bd422b74c83b2390",
+    "shards": [
+      {
+        "bytes": 702043889,
+        "path": "train/shard-00000.parquet",
+        "rows": 512000,
+        "sha256": "c98c4c8feca55e3b03680c73a86badfdce670d56ab1eaca379f2e77307c9709d"
+      },
+      {
+        "bytes": 702114279,
+        "path": "train/shard-00001.parquet",
+        "rows": 512000,
+        "sha256": "d136b54b8b563d1218b11738bd7b64eb23c5f9419977ed148e295b38047a4332"
+      },
+      {
+        "bytes": 689552588,
+        "path": "train/shard-00002.parquet",
+        "rows": 512000,
+        "sha256": "b25e10d899042e10a094097e933856b95af55307a5b0eae2b960dda058ea75d4"
+      },
+      {
+        "bytes": 690501580,
+        "path": "train/shard-00003.parquet",
+        "rows": 512000,
+        "sha256": "05b450073a3f152f24f1af1d6c98f77b8dde73c568755ade147e22a2ba73796d"
+      },
+      {
+        "bytes": 690242977,
+        "path": "train/shard-00004.parquet",
+        "rows": 512000,
+        "sha256": "4a85fbd8d4690af338c7f64b630ffd36feb694cbf418c18df67286bd630240f0"
+      },
+      {
+        "bytes": 458565900,
+        "path": "train/shard-00005.parquet",
+        "rows": 345199,
+        "sha256": "c0dcbb515a0500495b36baa42503235e99e086fc8a9f84242a72df6132b22fa0"
+      }
+    ],
+    "train_bytes": 3933021213,
+    "train_rows": 2905199
+  },
+  "recipe": {
+    "adaptation": "Imported build() and iter_text(); streamed all sorted training Parquet shards instead of one file; set --vocab equivalent to 49152.",
+    "path": "train_tokenizer.py",
+    "repo_id": "SlayerLab/gollem-v5-ckpts",
+    "revision": "2a8d44e6a48e6966d1341c65a4e707b84f80f8ec",
+    "sha256": "1f04b01b9abc2c4c0fa0abb34b5b6475bb5397104d301e2373b76dceabbcff4c"
+  },
+  "runtime": {
+    "pyarrow": "25.0.1",
+    "python": "3.12.3",
+    "rayon_num_threads": "8",
+    "tokenizers": "0.22.2"
+  },
+  "schema_version": 1
+}

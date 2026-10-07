@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "name": "gollem-v5-portable-500m-screen",
+  "vocab_size": 49152,
+  "dataset": {
+    "repo_id": "SlayerLab/minimal-en-corpus-2.5b-v2",
+    "revision": "49916cc28d24a2fcb3f48c28bd422b74c83b2390",
+    "train_split": "train",
+    "validation_split": "validation"
+  },
+  "arms": [
+    {
+      "name": "gollem-v5",
+      "dataset_name": "screening_500m_gollem_v5",
+      "experiment": "experiments/pretrain-500m-screen.json",
+      "output_dir": "out-500m-screen",
+      "tokenizer": {
+        "artifact_path": "data/screening_500m_gollem_v5/tokenizer/tokenizer.json",
+        "eos_token_id": 0,
+        "format": "hf_json",
+        "repo_path": "data/screening_500m_gollem_v5",
+        "sha256": "bb96bcd6f0113dada708888d7c74f3327f6e7057268447993287bced04880984",
+        "source_local_path": "tokenizer/gollem-v5-49152-v2/tokenizer.json",
+        "source_path": "tokenizer/gollem-v5-49152-v2/tokenizer.json",
+        "source_revision": "2a8d44e6a48e6966d1341c65a4e707b84f80f8ec"
+      }
+    }
+  ],
+  "training": {
+    "target_tokens": 499875840,
+    "targets_per_update": 491520,
+    "updates": 1017
+  }
+}

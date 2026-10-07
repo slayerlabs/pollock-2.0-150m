@@ -1,0 +1,9 @@
+{
+  "dataset_repo_id": "SlayerLab/minimal-en-corpus-2.5b-v2",
+  "dataset_revision": "49916cc28d24a2fcb3f48c28bd422b74c83b2390",
+  "prepared_tokenizer_sha256": "bb96bcd6f0113dada708888d7c74f3327f6e7057268447993287bced04880984",
+  "schema_version": 1,
+  "tokenizer_source_path": "tokenizer/gollem-v5-49152-v2/tokenizer.json",
+  "tokenizer_source_revision": "2a8d44e6a48e6966d1341c65a4e707b84f80f8ec",
+  "tokenizer_source_sha256": "bb96bcd6f0113dada708888d7c74f3327f6e7057268447993287bced04880984"
+}

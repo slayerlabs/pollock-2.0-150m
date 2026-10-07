@@ -1,0 +1,28 @@
+.DS_Store
+.idea/
+.ipynb_checkpoints/
+.vscode/
+__pycache__/
+*.bin
+*.idx
+*.pkl
+*.pt
+*.pyc
+input.txt
+env/
+venv/
+out*/
+.fabryka-track/
+.tracking/
+.playwright-mcp/
+secrets/*.env
+
+# Keep documented templates, never populated secret files.
+!secrets/*.env.example
+
+# Downloaded or generated corpus artifacts.
+data/**/data/
+data/**/manifests/
+data/**/tokenizer/
+data/**/.cache/
+

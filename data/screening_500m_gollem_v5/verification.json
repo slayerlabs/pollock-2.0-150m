@@ -1,0 +1,52 @@
+{
+  "dataset": {
+    "repo_id": "SlayerLab/minimal-en-corpus-2.5b-v2",
+    "revision": "49916cc28d24a2fcb3f48c28bd422b74c83b2390",
+    "train_tokens": 499875841,
+    "validation_tokens": 4375762
+  },
+  "files": {
+    "data/screening_500m_gollem_v5/tokenizer/tokenizer.json": {
+      "bytes": 3489015,
+      "sha256": "bb96bcd6f0113dada708888d7c74f3327f6e7057268447993287bced04880984"
+    },
+    "data/screening_500m_gollem_v5/train.bin": {
+      "bytes": 999751682,
+      "sha256": "80fafac4ff60a2e2ae6fd8ec34ea484f2189b7a0b32a2e0163b56c665af0e666"
+    },
+    "data/screening_500m_gollem_v5/val.bin": {
+      "bytes": 8751524,
+      "sha256": "f7d482b4ca25c2d7431c81303a2a803c39acaceaa5ae8171803a77db92e839f9"
+    }
+  },
+  "inputs": {
+    "config": {
+      "path": "config/train_pollock.py",
+      "sha256": "b3a41f3ad6068038f7f8d9b3593fa01b304f79cc3ca070ffa2146d4cd6315039"
+    },
+    "corpus_manifest": {
+      "path": "data/screening_500m_gollem_v5/manifest.json",
+      "sha256": "1f695540bda272aa63f385e1dcc7c7c7ad96df5060c18870d0b4cd37366589c9"
+    },
+    "experiment": {
+      "path": "experiments/pretrain-500m-screen.json",
+      "sha256": "22374c82fe1884bb25928aaa1fbdab09055954b0d0be3c018434cdfce1d79537"
+    },
+    "plan": {
+      "path": "screening_corpus_plan.json",
+      "sha256": "c91bb39fe44e400cfd15c5dea15658b85e77612c83c2d4c2856302ef11a5140a"
+    }
+  },
+  "schema_version": 1,
+  "status": "pass",
+  "tokenizer": {
+    "sha256": "bb96bcd6f0113dada708888d7c74f3327f6e7057268447993287bced04880984",
+    "vocab_size": 49152
+  },
+  "training": {
+    "expected_world_size": 1,
+    "target_tokens": 499875840,
+    "targets_per_update": 491520,
+    "updates": 1017
+  }
+}
