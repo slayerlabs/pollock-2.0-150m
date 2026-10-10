@@ -77,20 +77,16 @@ class PollockConfig(PretrainedConfig):
         self.rope_theta = rope_theta
 
 
-class PollockLayerNorm(nn.Module):
-    def __init__(self, ndim, bias):
+class PollockRMSNorm(nn.Module):
+    def __init__(self, ndim, eps=1e-6):
         super().__init__()
         self.weight = nn.Parameter(torch.ones(ndim))
-        self.bias = nn.Parameter(torch.zeros(ndim)) if bias else None
+        self.eps = eps
 
     def forward(self, hidden_states):
-        return F.layer_norm(
-            hidden_states,
-            self.weight.shape,
-            self.weight,
-            self.bias,
-            1e-5,
-        )
+        hidden = hidden_states.float()
+        hidden = hidden * torch.rsqrt(hidden.pow(2).mean(-1, keepdim=True) + self.eps)
+        return (hidden * self.weight.float()).to(hidden_states.dtype)
 
 
 def rotate_half(hidden_states):
@@ -139,6 +135,8 @@ class PollockAttention(nn.Module):
         self.attn_dropout = nn.Dropout(config.dropout)
         self.resid_dropout = nn.Dropout(config.dropout)
         self.rotary = PollockRotaryEmbedding(self.head_dim, config.rope_theta)
+        self.q_norm = PollockRMSNorm(self.head_dim)
+        self.k_norm = PollockRMSNorm(self.head_dim)
 
     def forward(
         self,
@@ -153,8 +151,8 @@ class PollockAttention(nn.Module):
             (width, self.kv_dim, self.kv_dim),
             dim=2,
         )
-        q = q.view(batch_size, query_length, self.n_head, self.head_dim).transpose(1, 2)
-        k = k.view(batch_size, query_length, self.n_kv_head, self.head_dim).transpose(1, 2)
+        q = self.q_norm(q.view(batch_size, query_length, self.n_head, self.head_dim)).transpose(1, 2)
+        k = self.k_norm(k.view(batch_size, query_length, self.n_kv_head, self.head_dim)).transpose(1, 2)
         v = v.view(batch_size, query_length, self.n_kv_head, self.head_dim).transpose(1, 2)
 
         cache_object = isinstance(past_key_value, Cache)
@@ -236,9 +234,9 @@ class PollockMLP(nn.Module):
 class PollockBlock(nn.Module):
     def __init__(self, config, layer_idx):
         super().__init__()
-        self.ln_1 = PollockLayerNorm(config.n_embd, config.bias)
+        self.ln_1 = PollockRMSNorm(config.n_embd)
         self.attn = PollockAttention(config, layer_idx)
-        self.ln_2 = PollockLayerNorm(config.n_embd, config.bias)
+        self.ln_2 = PollockRMSNorm(config.n_embd)
         self.mlp = PollockMLP(config)
 
     def forward(
@@ -270,7 +268,7 @@ class PollockModel(nn.Module):
             PollockBlock(config, layer_idx)
             for layer_idx in range(config.n_layer)
         ])
-        self.ln_f = PollockLayerNorm(config.n_embd, config.bias)
+        self.ln_f = PollockRMSNorm(config.n_embd)
 
     def forward(
         self,

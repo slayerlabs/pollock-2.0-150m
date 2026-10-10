@@ -38,7 +38,7 @@ class ModelSpecTests(unittest.TestCase):
                 if key != 'max_model_params'
             }))
         self.assertEqual(
-            model.validate_num_params(arch['max_model_params']), 148_673_088
+            model.validate_num_params(arch['max_model_params']), 148_677_184
         )
 
     def test_baseline_resolves_architecture_from_spec(self):

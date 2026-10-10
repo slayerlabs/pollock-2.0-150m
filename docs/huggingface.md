@@ -17,7 +17,7 @@ you produced yourself.
 
 ## What the converter checks
 
-- The native model must have exactly 148,673,088 parameters, and the packaged
+- The native model must have exactly 148,677,184 parameters, and the packaged
   model must match that count.
 - Every native tensor must be copied into the Transformers model; the tied
   embedding and LM head must be identical.

@@ -1,4 +1,4 @@
-"""Native Pollock decoder with RoPE, GQA, and SwiGLU."""
+"""Native Pollock decoder: pre-norm RMSNorm, QK-norm, RoPE, GQA, and SwiGLU."""
 
 import math
 import inspect
@@ -8,16 +8,21 @@ import torch
 import torch.nn as nn
 from torch.nn import functional as F
 
-class LayerNorm(nn.Module):
-    """ LayerNorm but with an optional bias. PyTorch doesn't support simply bias=False """
+NORM_EPS = 1e-6
 
-    def __init__(self, ndim, bias):
+
+class RMSNorm(nn.Module):
+    """RMSNorm with a learned gain; statistics are computed in float32."""
+
+    def __init__(self, ndim, eps=NORM_EPS):
         super().__init__()
         self.weight = nn.Parameter(torch.ones(ndim))
-        self.bias = nn.Parameter(torch.zeros(ndim)) if bias else None
+        self.eps = eps
 
     def forward(self, input):
-        return F.layer_norm(input, self.weight.shape, self.weight, self.bias, 1e-5)
+        hidden = input.float()
+        hidden = hidden * torch.rsqrt(hidden.pow(2).mean(-1, keepdim=True) + self.eps)
+        return (hidden * self.weight.float()).to(input.dtype)
 
 
 def rotate_half(x):
@@ -71,6 +76,9 @@ class CausalSelfAttention(nn.Module):
         self.n_embd = config.n_embd
         self.dropout = config.dropout
         self.rotary = RotaryEmbedding(self.head_dim, config.rope_theta)
+        # QK-norm: per-head RMSNorm on queries and keys before RoPE bounds attention logits.
+        self.q_norm = RMSNorm(self.head_dim)
+        self.k_norm = RMSNorm(self.head_dim)
         # flash attention make GPU go brrrrr but support is only in PyTorch >= 2.0
         self.flash = hasattr(torch.nn.functional, 'scaled_dot_product_attention')
         if not self.flash:
@@ -83,8 +91,8 @@ class CausalSelfAttention(nn.Module):
         B, T, C = x.size() # batch size, sequence length, embedding dimensionality (n_embd)
 
         q, k, v = self.c_attn(x).split((C, self.kv_dim, self.kv_dim), dim=2)
-        q = q.view(B, T, self.n_head, self.head_dim).transpose(1, 2)
-        k = k.view(B, T, self.n_kv_head, self.head_dim).transpose(1, 2)
+        q = self.q_norm(q.view(B, T, self.n_head, self.head_dim)).transpose(1, 2)
+        k = self.k_norm(k.view(B, T, self.n_kv_head, self.head_dim)).transpose(1, 2)
         v = v.view(B, T, self.n_kv_head, self.head_dim).transpose(1, 2)
         if cos is None:
             if positions is None:
@@ -144,9 +152,9 @@ class Block(nn.Module):
 
     def __init__(self, config):
         super().__init__()
-        self.ln_1 = LayerNorm(config.n_embd, bias=config.bias)
+        self.ln_1 = RMSNorm(config.n_embd)
         self.attn = CausalSelfAttention(config)
-        self.ln_2 = LayerNorm(config.n_embd, bias=config.bias)
+        self.ln_2 = RMSNorm(config.n_embd)
         self.mlp = MLP(config)
 
     def forward(self, x, positions=None, cos=None, sin=None):
@@ -165,7 +173,7 @@ class GPTConfig:
     n_inner: int | None = None
     mlp_variant: str = 'gelu'
     dropout: float = 0.0
-    bias: bool = True # True: bias in Linears and LayerNorms, like GPT-2. False: a bit better and faster
+    bias: bool = True # bias in Linear layers; normalization layers never carry a bias
     rope_theta: float = 10000.0
     init_distribution: str = 'normal'
     init_std: float = 0.02
@@ -197,7 +205,7 @@ class GPT(nn.Module):
             wte = nn.Embedding(config.vocab_size, config.n_embd),
             drop = nn.Dropout(config.dropout),
             h = nn.ModuleList([Block(config) for _ in range(config.n_layer)]),
-            ln_f = LayerNorm(config.n_embd, bias=config.bias),
+            ln_f = RMSNorm(config.n_embd),
         ))
         self.lm_head = nn.Linear(config.n_embd, config.vocab_size, bias=False)
         self._fused_ce_loss = None

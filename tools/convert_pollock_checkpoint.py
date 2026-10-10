@@ -140,7 +140,7 @@ def main():
     native_config = GPTConfig(**model_args)
     native_model = GPT(native_config).eval()
     native_parameters = sum(parameter.numel() for parameter in native_model.parameters())
-    if native_parameters != 148_673_088:
+    if native_parameters != 148_677_184:
         raise ValueError(f"unexpected 150M parameter count: {native_parameters:,}")
     native_state = {
         key.removeprefix("_orig_mod."): value

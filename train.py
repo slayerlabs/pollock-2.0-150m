@@ -104,7 +104,7 @@ seed = 1337
 vocab_size = 0 # 0 means infer from data/<dataset>/meta.pkl
 max_model_params = 0 # 0 disables the total trainable-parameter ceiling
 dropout = 0.0 # for pretraining 0 is good, for finetuning try 0.1+
-bias = False # do we use bias inside LayerNorm and Linear layers?
+bias = False # do we use bias inside Linear layers? (normalization layers have none)
 # Muon plus auxiliary AdamW optimizer
 muon_learning_rate = 2e-2
 muon_min_lr = 2e-3

@@ -1,12 +1,12 @@
 # Pollock 2.0 150M
 
-**Pollock 2.0** is a 148,673,088-parameter RoPE/GQA/SwiGLU language model, trained from scratch as part of the research experiments of **[Fabryka AI](https://fabryka.ai/)** (formerly Slayer Lab; Hugging Face: [SlayerLab](https://huggingface.co/SlayerLab)). This repository holds the model, the training recipe, and the tooling to reproduce a 500M-target-token screening run on one NVIDIA H100.
+**Pollock 2.0** is a 148,677,184-parameter RMSNorm/QK-norm/RoPE/GQA/SwiGLU language model, trained from scratch as part of the research experiments of **[Fabryka AI](https://fabryka.ai/)** (formerly Slayer Lab; Hugging Face: [SlayerLab](https://huggingface.co/SlayerLab)). This repository holds the model, the training recipe, and the tooling to reproduce a 500M-target-token screening run on one NVIDIA H100.
 
 ## Model
 
 | Setting | Value |
 |---|---:|
-| Unique trainable parameters | 148,673,088 |
+| Unique trainable parameters | 148,677,184 |
 | Parameter ceiling | 150,000,000 |
 | Transformer layers | 32 |
 | Width | 576 |
@@ -16,6 +16,7 @@
 | Context | 2,048 tokens |
 | Vocabulary | 49,152, tied input/output embeddings |
 | Position encoding | RoPE, theta 10,000 |
+| Normalization | pre-norm RMSNorm; per-head QK-norm before RoPE |
 | Linear biases | disabled |
 
 The architecture is defined by the versioned spec [`models/pollock-150m.json`](models/pollock-150m.json), which `config/train_pollock.py` references through `model_spec`. Select another spec with `--model_spec=models/<name>.json`; the training recipe (`experiments/*.json`) is independent of it. Specs are validated strictly (exact keys, head geometry, RoPE-compatible head dimension), and their SHA-256 is recorded in each checkpoint's config.

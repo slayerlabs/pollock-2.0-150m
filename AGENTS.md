@@ -2,8 +2,8 @@
 
 ## Active project state
 
-- The active model has 32 layers, width 576, 9 query heads, 3 KV heads, SwiGLU width 1,664, RoPE, and a 2,048-token context.
-- Tied embeddings produce exactly 148,673,088 unique trainable parameters under the 150,000,000-parameter ceiling.
+- The active model has 32 layers, width 576, 9 query heads, 3 KV heads, SwiGLU width 1,664, RoPE, pre-norm RMSNorm with per-head QK-norm, and a 2,048-token context.
+- Tied embeddings produce exactly 148,677,184 unique trainable parameters under the 150,000,000-parameter ceiling.
 - The active tokenizer is the frozen 49,152-token Gollem-v5 artifact in `tokenizer/gollem-v5-49152-v2/`.
 - The active screening corpus is the portable bundle in `data/screening_500m_gollem_v5/`.
 - Corpus source revision, token counts, byte sizes, and SHA-256 checksums are frozen in the bundle manifests and `screening_corpus_plan.json`.

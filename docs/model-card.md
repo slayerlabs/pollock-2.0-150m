@@ -14,7 +14,7 @@ tags:
 
 # Pollock 2.0 150M
 
-Pollock 2.0 is a 148,673,088-parameter decoder-only language model trained from scratch as part of the research experiments of [Fabryka AI](https://fabryka.ai/) (formerly Slayer Lab, [huggingface.co/SlayerLab](https://huggingface.co/SlayerLab)).
+Pollock 2.0 is a 148,677,184-parameter decoder-only language model trained from scratch as part of the research experiments of [Fabryka AI](https://fabryka.ai/) (formerly Slayer Lab, [huggingface.co/SlayerLab](https://huggingface.co/SlayerLab)).
 
 This is a **base model**: it was pretrained for next-token prediction only, with no instruction tuning and no safety tuning.
 
@@ -31,13 +31,14 @@ This is a **base model**: it was pretrained for next-token prediction only, with
 
 | Setting | Value |
 |---|---:|
-| Parameters (tied embeddings counted once) | 148,673,088 |
+| Parameters (tied embeddings counted once) | 148,677,184 |
 | Transformer layers | 32 |
 | Width | 576 |
 | Query / KV heads (grouped-query attention) | 9 / 3 |
 | Head dimension | 64 |
 | MLP | SwiGLU, width 1,664 |
 | Position encoding | RoPE, theta 10,000 |
+| Normalization | pre-norm RMSNorm; per-head QK-norm before RoPE |
 | Context length | 2,048 tokens |
 | Vocabulary | 49,152 (byte-level BPE, "Gollem-v5") |
 | Linear biases | none |

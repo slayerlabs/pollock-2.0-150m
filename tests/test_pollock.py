@@ -55,7 +55,7 @@ class PollockModelTests(unittest.TestCase):
         )
         with redirect_stdout(StringIO()), torch.device('meta'):
             model = GPT(config)
-        self.assertEqual(model.validate_num_params(150_000_000), 148_673_088)
+        self.assertEqual(model.validate_num_params(150_000_000), 148_677_184)
         with self.assertRaises(ValueError):
             model.validate_num_params(148_000_000)
         with redirect_stdout(StringIO()):
@@ -80,7 +80,7 @@ class PollockModelTests(unittest.TestCase):
                 for group in optimizers['adamw'].param_groups
                 for parameter in group['params']
             ),
-            28_348_992,
+            28_353_088,
         )
         self.assertEqual(optimizers['muon'].param_groups[0]['weight_decay'], 0.03)
         self.assertEqual(optimizers['adamw'].param_groups[0]['weight_decay'], 0.02)
