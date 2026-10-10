@@ -51,11 +51,11 @@ from DDP rank 0. It atomically writes every event beneath
 do not interrupt training, and unchanged events retain their UUID across retries.
 The API key is never stored in the spool or checkpoint.
 
-Metrics include training and validation losses, validation perplexity, tokens,
-throughput, both optimizer learning rates, gradient norm, global parameter norm,
-the exact combined Muon and AdamW update norm, update-to-parameter ratio, MFU,
-checkpoint counters, heartbeat, and available GPU telemetry. Model checkpoints
-and corpus artifacts are not uploaded.
+Metrics include training and validation losses, validation perplexity and bits
+per byte, tokens, throughput, both optimizer learning rates, gradient norm,
+global parameter norm, the exact combined Muon and AdamW update norm,
+update-to-parameter ratio, MFU, checkpoint counters, heartbeat, and available
+GPU telemetry. Model checkpoints and corpus artifacts are not uploaded.
 
 The adapter's checkpoint state contains only its backend name, state version, and
 remote run UUID. Resume therefore continues the same metric series.

@@ -31,6 +31,7 @@ from token_loader import SequentialTokenLoader
 from tracking import create_tracker
 from experiment_config import learning_rate_at_step, momentum_at_step, resolved_experiment
 import corpus_check
+import bits_per_byte
 
 # -----------------------------------------------------------------------------
 # default values; recipes override them through config files and experiment JSON
@@ -417,6 +418,12 @@ if verify_token_ids and master_process:
         [os.path.join(data_dir, 'train.bin'), os.path.join(data_dir, 'val.bin')],
         model.config.vocab_size,
     )
+# Per-token UTF-8 byte lengths for the tokenizer-independent bits-per-byte metric.
+token_bytes = (
+    bits_per_byte.token_byte_lengths(tokenizer_file, model.config.vocab_size).to(device)
+    if tokenizer_file
+    else None
+)
 model.to(device)
 
 # initialize a GradScaler. If enabled=False scaler is a no-op
@@ -483,10 +490,13 @@ if master_process:
 @torch.no_grad()
 def estimate_loss():
     out = {}
+    bpb = {}
     evaluated_tokens = {}
     raw_model.eval()
     for split in ['train', 'val']:
         loss_sum = torch.zeros((), device=device, dtype=torch.float64)
+        text_nats = torch.zeros((), device=device, dtype=torch.float64)
+        text_bytes = torch.zeros((), device=device, dtype=torch.int64)
         valid_tokens = 0
         batches = 0
         eval_loader = None
@@ -516,16 +526,23 @@ def estimate_loss():
                 X, Y = get_batch(split)
                 batch_tokens = X.numel()
             with ctx:
-                logits, loss = raw_model(X, Y, loss_reduction='sum')
-            loss_sum += loss.detach().double()
+                _, token_losses = raw_model(X, Y, loss_reduction='none')
+            token_losses = token_losses.detach().double()
+            loss_sum += token_losses.sum()
+            if token_bytes is not None:
+                nats, num_bytes = bits_per_byte.text_loss_and_bytes(token_losses, Y, token_bytes)
+                text_nats += nats
+                text_bytes += num_bytes
             valid_tokens += batch_tokens
             batches += 1
         if valid_tokens == 0:
             raise ValueError(f"evaluation split {split!r} produced no valid tokens")
         out[split] = (loss_sum / valid_tokens).item()
+        if token_bytes is not None:
+            bpb[split] = bits_per_byte.bits_per_byte(text_nats.item(), text_bytes.item())
         evaluated_tokens[split] = valid_tokens
     raw_model.train()
-    return out, evaluated_tokens
+    return out, bpb, evaluated_tokens
 
 # learning rate decay scheduler (cosine with warmup)
 def get_lr(it, max_lr, floor_lr):
@@ -599,10 +616,11 @@ def evaluate_and_checkpoint(force_save=False, evaluate=True):
         return
     improved = False
     if evaluate:
-        losses, evaluated_tokens = estimate_loss()
+        losses, bpb, evaluated_tokens = estimate_loss()
+        bpb_text = f", val bpb {bpb['val']:.4f}" if bpb else ""
         print(
             f"step {iter_num}: train loss {losses['train']:.4f}, "
-            f"val loss {losses['val']:.4f} "
+            f"val loss {losses['val']:.4f}{bpb_text} "
             f"(train eval {evaluated_tokens['train']:,} tokens, "
             f"val {evaluated_tokens['val']:,} tokens)"
         )
@@ -618,6 +636,9 @@ def evaluate_and_checkpoint(force_save=False, evaluate=True):
                 'lr/adamw': optimizers['adamw'].param_groups[0]['lr'],
                 'optimizer/muon_momentum': optimizers['muon'].param_groups[0]['momentum'],
             }
+            if bpb:
+                metrics['eval/train_bpb'] = bpb['train']
+                metrics['val/bpb'] = bpb['val']
             if running_mfu >= 0:
                 metrics['mfu_percent'] = running_mfu * 100
             tracker.log_metrics(metrics, step=iter_num)

@@ -68,6 +68,8 @@ Source of truth: `experiments/pretrain-500m-screen.json` plus `screening_corpus_
 | Schedule | WSD, 100-update warmup, final 20% decay |
 | Checkpoints retained | 1 |
 
+Each evaluation reports loss in nats per token and bits per byte (`val bpb`). Bits per byte divides the summed loss by the UTF-8 byte length of the target text; special tokens are excluded. It does not depend on the tokenizer, so runs with different tokenizers, or other models such as nanochat, can be compared on it.
+
 ## Verification
 
 Verify every binary, tokenizer, provenance link, and experiment invariant:
