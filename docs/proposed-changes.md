@@ -1,6 +1,6 @@
-# Proposed architecture changes
+# Proposed changes
 
-Candidates that were considered but left out of the current architecture (pre-norm RMSNorm, per-head QK-norm, RoPE, GQA, SwiGLU, tied embeddings) because they are not yet broad consensus. Each one should be screened on its own against the current baseline before adoption: a 2026 replication found that most post-2021 Transformer modifications do not transfer at 1-3B parameters once a multi-seed noise floor is measured ([arXiv 2605.20798](https://arxiv.org/abs/2605.20798)).
+Candidates for the architecture and training pipeline that are not adopted yet. The architecture candidates were left out of the current design (pre-norm RMSNorm, per-head QK-norm, RoPE, GQA, SwiGLU, tied embeddings) because they are not yet broad consensus. Each one should be screened on its own against the current baseline before adoption: a 2026 replication found that most post-2021 Transformer modifications do not transfer at 1-3B parameters once a multi-seed noise floor is measured ([arXiv 2605.20798](https://arxiv.org/abs/2605.20798)).
 
 Parameter figures are relative to the current 148,677,184 parameters and the 150,000,000 ceiling.
 
@@ -102,3 +102,69 @@ Parameter figures are relative to the current 148,677,184 parameters and the 150
   - *The Llama 3 Herd of Models* — [arXiv 2407.21783](https://arxiv.org/abs/2407.21783)
   - Zhao et al., *Analysing The Impact of Sequence Composition on Language Model Pre-Training* — [arXiv 2402.13991](https://arxiv.org/abs/2402.13991)
   - Related (packing): Ding et al., *Fewer Truncations Improve Language Modeling* — [arXiv 2404.10830](https://arxiv.org/abs/2404.10830)
+
+## Chat data handling (supervised fine-tuning)
+
+- **Current state:**
+  - Pollock is a base model only, and the pretraining bundle has no chat data. `<|im_start|>` (1) and `<|im_end|>` (2) occur 0 times in `train.bin` and `val.bin`.
+  - The Transformers export has no chat template.
+- **Change:**
+  - Add a supervised fine-tuning (SFT) stage that starts from a finished pretraining checkpoint.
+  - The pretraining screen stays unchanged.
+- **Format:**
+  - Use ChatML, the template used by SmolLM2 and Qwen3. Pollock's tokenizer already reserves the same IDs as SmolLM2 (`<|endoftext|>` 0, `<|im_start|>` 1, `<|im_end|>` 2).
+  - A conversation renders as `<|endoftext|>`, then `<|im_start|>{role}\n{content}<|im_end|>\n` for each message. The leading `<|endoftext|>` marks a document start, as it does in pretraining.
+  - No default system prompt is injected. SmolLM2's template injects one, which bakes a fixed identity into every training example.
+  - Loss is computed on assistant content and its closing `<|im_end|>` only, so the model learns to stop.
+  - System and user turns, the `<|im_start|>assistant\n` header, and the newline after `<|im_end|>` get target `-1` (excluded from the loss).
+  - The mask is derived from character offsets of the whole rendered string, so BPE merges at turn boundaries cannot shift it.
+  - Ablation to screen: loss on all tokens. Shi et al. find loss over instructions helps most with long instructions and brief outputs, or with few training examples.
+  - Conversations longer than 2,048 tokens after rendering are dropped, not truncated. A truncated answer has no `<|im_end|>` and teaches the model not to stop. The builder records how many were dropped.
+- **Data:**
+  - SFT: `HuggingFaceTB/smol-smoltalk` at revision `f73fe857d519ff6ac5af2ea67c4d3834da7b8bcc`, Apache-2.0, `messages` column.
+    - Splits: 460,341 `train` and 24,229 `test` conversations.
+    - It is SmolTalk without function calling and without the hard MagPie-Ultra examples. SmolLM2-135M/360M were tuned on it, and nanochat's SFT uses it too.
+  - Optional preference stage: `HuggingFaceH4/ultrafeedback_binarized` at revision `3949bf5f8c17c394422ccfab0c31ea9c20bdeb85`, MIT.
+    - Splits: 61,135 `train_prefs` and 2,000 `test_prefs` pairs.
+    - SmolLM2's recipe trains on both splits; here `test_prefs` stays held out for evaluation.
+- **Bundle:**
+  - A new frozen bundle `data/sft_smol_smoltalk_gollem_v5/`, built by `tools/data_prep/build_sft_bundle.py`.
+  - Same rules as the pretraining bundle: pinned revision, a manifest with counts and SHA-256, validation before use.
+  - Train comes from `train` and validation from `test`. Files:
+    - `train.bin`, `val.bin`: rendered conversations back to back, little-endian uint16.
+    - `train_mask.bin`, `val_mask.bin`: uint8, 1 where the token is a trained target.
+    - `train_index.bin`, `val_index.bin`: int64 start offset of each conversation.
+- **Training:**
+  - **Loader:** a new loader packs whole conversations into 2,048-token rows by best fit, as nanochat's SFT loader does.
+    - The remainder of a row is padded with `<|endoftext|>` and target `-1`; a conversation is never split or cropped.
+    - Order is reshuffled every epoch with a fixed seed, and resume is exact from a cursor, like `SequentialTokenLoader`.
+  - **`train.py`:** a `data_format` switch (`stream` or `conversations`).
+    - The loss is normalized by trained targets only, which the `-1` targets already provide.
+    - Validation loss and bits per byte therefore cover assistant tokens only.
+  - **Experiment:** a new file `experiments/sft-smol-smoltalk.json` with `initialization.source: "checkpoint"`; weights-only initialization already exists. `AGENTS.md`'s start-from-scratch rule is written for the screen and needs an explicit exception for this stage.
+  - **Optimizer:** keep Muon + AdamW. Moonshot report suboptimal results for "models pretrained with AdamW when fine-tuned with Muon, and vice versa".
+  - **Hyperparameters:** start from SmolLM2's small-model SFT config: 2 epochs, 10% warmup, cosine decay. Use the paper's SFT global batch of 128 sequences.
+    - Its AdamW learning rate of 1e-3 does not carry over to Muon. Choose Pollock's learning rates with a short sweep on held-out loss.
+    - SmolLM2 used 8,192-token sequences; Pollock packs to 2,048.
+- **Preference stage (optional, after SFT shows value):** DPO on UltraFeedback with SmolLM2's settings: beta 0.5, learning rate 1e-6, 2 epochs, maximum length 1,024, maximum prompt 512. It needs a frozen reference model and a pair loader.
+- **Export and use:**
+  - One renderer module (`chat_format.py`) is shared by the bundle builder and `sample.py`.
+  - A test checks it against the exported Jinja template, so the training and inference formats cannot drift apart.
+  - `tools/convert_pollock_checkpoint.py --chat` writes:
+    - the ChatML `chat_template`, with no default system prompt;
+    - the tokenizer `eos_token` `<|im_end|>`;
+    - `generation_config.eos_token_id` `[2, 0]`.
+    SmolLM2-Instruct and Qwen3 both use `<|im_end|>` as the end-of-sequence token.
+  - `sample.py` renders prompts with the template and stops at `<|im_end|>`.
+- **Evaluation:**
+  - Held-out smol-smoltalk loss and bits per byte on assistant tokens.
+  - `lm_eval --tasks ifeval --apply_chat_template`. IFEval is part of SmolLM2's instruct evaluation.
+  - Re-run the existing base release benchmarks on the SFT model to catch forgetting.
+- **Papers and sources:**
+  - Allal et al., *SmolLM2: When Smol Goes Big — Data-Centric Training of a Small Language Model* — [arXiv 2502.02737](https://arxiv.org/abs/2502.02737). SFT/DPO recipes: [alignment-handbook `recipes/smollm2`](https://github.com/huggingface/alignment-handbook/tree/main/recipes/smollm2)
+  - Datasets: [HuggingFaceTB/smol-smoltalk](https://huggingface.co/datasets/HuggingFaceTB/smol-smoltalk), [HuggingFaceH4/ultrafeedback_binarized](https://huggingface.co/datasets/HuggingFaceH4/ultrafeedback_binarized)
+  - nanochat SFT loader: [`scripts/chat_sft.py`](https://github.com/karpathy/nanochat/blob/92d63d4e8bb4df75c3b71618f31ddde2378b2bcd/scripts/chat_sft.py)
+  - Liu et al., *Muon is Scalable for LLM Training* — [arXiv 2502.16982](https://arxiv.org/abs/2502.16982)
+  - Shi et al., *Instruction Tuning With Loss Over Instructions* — [arXiv 2405.14394](https://arxiv.org/abs/2405.14394)
+  - Rafailov et al., *Direct Preference Optimization: Your Language Model is Secretly a Reward Model* — [arXiv 2305.18290](https://arxiv.org/abs/2305.18290)
+  - Zhou et al., *Instruction-Following Evaluation for Large Language Models* — [arXiv 2311.07911](https://arxiv.org/abs/2311.07911)

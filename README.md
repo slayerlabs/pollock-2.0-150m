@@ -170,7 +170,7 @@ The launcher refuses to run unless the bundle hashes pass, exactly one H100 is v
 - [docs/huggingface.md](docs/huggingface.md): converting a checkpoint to Transformers and the generated model card ([template](docs/model-card.md)).
 - [docs/tracking.md](docs/tracking.md): the tracking-adapter interface and how to add another backend.
 - [docs/tracking-fabryka.md](docs/tracking-fabryka.md): the optional Fabryka Track adapter and credential handling.
-- [docs/proposed-changes.md](docs/proposed-changes.md): candidate architecture changes not yet adopted, with their papers.
+- [docs/proposed-changes.md](docs/proposed-changes.md): candidate architecture and training-pipeline changes not yet adopted (including chat SFT), with their sources.
 
 ## Acknowledgements
 
