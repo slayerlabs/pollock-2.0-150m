@@ -73,7 +73,6 @@ expected_train_sha256 = ''
 expected_val_sha256 = ''
 expected_tokenizer_sha256 = ''
 verify_token_ids = True # fail when stored token IDs exceed the model vocabulary
-data_sampling = 'random' # 'random' or 'sequential'
 train_passes = 1 # used by the deterministic sequential loader
 data_shuffle = False # deterministically permute fixed windows in each sequential pass
 data_shuffle_seed = 1337
@@ -189,7 +188,7 @@ device_type = 'cuda' if 'cuda' in device else 'cpu' # for later use in torch.aut
 ptdtype = {'float32': torch.float32, 'bfloat16': torch.bfloat16, 'float16': torch.float16}[dtype]
 ctx = nullcontext() if device_type == 'cpu' else torch.amp.autocast(device_type=device_type, dtype=ptdtype)
 
-# poor man's data loader
+# data
 data_dir = data_dir or os.path.join('data', dataset)
 config['data_dir'] = data_dir
 # Bundle files resolve against data_dir, so one --data_dir relocates the corpus.
@@ -199,29 +198,6 @@ if tokenizer_file:
 if corpus_manifest:
     corpus_manifest = corpus_check.bundle_path(data_dir, corpus_manifest)
     config['corpus_manifest'] = corpus_manifest
-def get_batch(split):
-    # We recreate np.memmap every batch to avoid a memory leak, as per
-    # https://stackoverflow.com/questions/45132940/numpy-memmap-memory-usage-want-to-iterate-once/61472122#61472122
-    if split == 'train':
-        data = np.memmap(os.path.join(data_dir, 'train.bin'), dtype='<u2', mode='r')
-    else:
-        data = np.memmap(os.path.join(data_dir, 'val.bin'), dtype='<u2', mode='r')
-    ix = torch.randint(len(data) - block_size, (batch_size,))
-    x = torch.stack([torch.from_numpy((data[i:i+block_size]).astype(np.int64)) for i in ix])
-    y = torch.stack([torch.from_numpy((data[i+1:i+1+block_size]).astype(np.int64)) for i in ix])
-    if device_type == 'cuda':
-        # pin arrays x,y, which allows us to move them to GPU asynchronously (non_blocking=True)
-        x, y = x.pin_memory().to(device, non_blocking=True), y.pin_memory().to(device, non_blocking=True)
-    else:
-        x, y = x.to(device), y.to(device)
-    return x, y
-
-if data_sampling not in {'random', 'sequential'}:
-    raise ValueError("data_sampling must be 'random' or 'sequential'")
-if data_sampling != 'sequential' and (eval_full_val or eval_train_shuffle):
-    raise ValueError(
-        "eval_full_val and eval_train_shuffle require sequential data sampling"
-    )
 if checkpoint_keep < 0:
     raise ValueError("checkpoint_keep must be non-negative")
 if checkpoint_interval < 0:
@@ -246,50 +222,46 @@ if master_process:
         dataset_revision=dataset_revision,
     )
 
-train_loader = None
-if data_sampling == 'sequential':
-    train_loader = SequentialTokenLoader(
-        os.path.join(data_dir, 'train.bin'),
-        batch_size=batch_size,
-        block_size=block_size,
-        passes=train_passes,
-        rank=ddp_rank if ddp else 0,
-        world_size=ddp_world_size,
-        device=device,
-        shuffle=data_shuffle,
-        shuffle_seed=data_shuffle_seed,
+train_loader = SequentialTokenLoader(
+    os.path.join(data_dir, 'train.bin'),
+    batch_size=batch_size,
+    block_size=block_size,
+    passes=train_passes,
+    rank=ddp_rank if ddp else 0,
+    world_size=ddp_world_size,
+    device=device,
+    shuffle=data_shuffle,
+    shuffle_seed=data_shuffle_seed,
+)
+if expected_train_tokens and len(train_loader.data) != expected_train_tokens:
+    raise ValueError(
+        f"training corpus has {len(train_loader.data):,} tokens; "
+        f"expected {expected_train_tokens:,}"
     )
-    if expected_train_tokens and len(train_loader.data) != expected_train_tokens:
+if expected_val_tokens:
+    val_bytes = os.path.getsize(os.path.join(data_dir, 'val.bin'))
+    if val_bytes != expected_val_tokens * np.dtype('<u2').itemsize:
         raise ValueError(
-            f"training corpus has {len(train_loader.data):,} tokens; "
-            f"expected {expected_train_tokens:,}"
+            f"validation corpus has {val_bytes // 2:,} tokens; "
+            f"expected {expected_val_tokens:,}"
         )
-    if expected_val_tokens:
-        val_bytes = os.path.getsize(os.path.join(data_dir, 'val.bin'))
-        if val_bytes != expected_val_tokens * np.dtype('<u2').itemsize:
-            raise ValueError(
-                f"validation corpus has {val_bytes // 2:,} tokens; "
-                f"expected {expected_val_tokens:,}"
-            )
-    required_iters = math.ceil(
-        train_loader.total_samples
-        / (batch_size * ddp_world_size * gradient_accumulation_steps)
-    )
-    if max_iters < 0:
-        max_iters = required_iters
-    elif max_iters == 0:
-        raise ValueError("max_iters must be positive or -1 for the complete loader")
-    if lr_decay_iters < 0:
-        lr_decay_iters = required_iters
-    config['max_iters'] = max_iters
-    config['lr_decay_iters'] = lr_decay_iters
-    print(
-        f"sequential training will consume {train_loader.transitions_per_pass:,} "
-        f"targets per pass for {train_passes} passes in {required_iters:,} iterations; "
-        f"configured stop is {max_iters:,} iterations"
-    )
-elif max_iters < 0 or lr_decay_iters < 0:
-    raise ValueError("random sampling requires non-negative max_iters and lr_decay_iters")
+required_iters = math.ceil(
+    train_loader.total_samples
+    / (batch_size * ddp_world_size * gradient_accumulation_steps)
+)
+if max_iters < 0:
+    max_iters = required_iters
+elif max_iters == 0:
+    raise ValueError("max_iters must be positive or -1 for the complete loader")
+if lr_decay_iters < 0:
+    lr_decay_iters = required_iters
+config['max_iters'] = max_iters
+config['lr_decay_iters'] = lr_decay_iters
+print(
+    f"sequential training will consume {train_loader.transitions_per_pass:,} "
+    f"targets per pass for {train_passes} passes in {required_iters:,} iterations; "
+    f"configured stop is {max_iters:,} iterations"
+)
 
 experiment_record = None
 if experiment:
@@ -389,12 +361,9 @@ elif init_from == 'resume':
     gptconf = GPTConfig(**model_args)
     model = GPT(gptconf)
     state_dict = checkpoint['model']
-    # fix the keys of the state dictionary :(
-    # honestly no idea how checkpoints sometimes get this prefix, have to debug more
-    unwanted_prefix = '_orig_mod.'
-    for k,v in list(state_dict.items()):
-        if k.startswith(unwanted_prefix):
-            state_dict[k[len(unwanted_prefix):]] = state_dict.pop(k)
+    # torch.compile wraps the model, so raw_model.state_dict() keys saved in
+    # checkpoints carry the _orig_mod. prefix
+    state_dict = {k.removeprefix('_orig_mod.'): v for k, v in state_dict.items()}
     model.load_state_dict(state_dict)
     iter_num = checkpoint['iter_num']
     best_val_loss = checkpoint['best_val_loss']
@@ -445,8 +414,7 @@ if init_from == 'resume':
         raise ValueError("checkpoint predates the dual Muon/AdamW optimizer layout")
     for name, optimizer in optimizers.items():
         optimizer.load_state_dict(checkpoint['optimizers'][name])
-    if train_loader is not None:
-        train_loader.load_state_dict(checkpoint['train_loader'])
+    train_loader.load_state_dict(checkpoint['train_loader'])
 checkpoint = None # free up memory
 
 # compile the model
@@ -499,32 +467,22 @@ def estimate_loss():
         text_bytes = torch.zeros((), device=device, dtype=torch.int64)
         valid_tokens = 0
         batches = 0
-        eval_loader = None
-        if data_sampling == 'sequential':
-            eval_loader = SequentialTokenLoader(
-                os.path.join(data_dir, f'{split}.bin'),
-                batch_size=batch_size,
-                block_size=block_size,
-                passes=1,
-                rank=0,
-                world_size=1,
-                device=device,
-                shuffle=split == 'train' and eval_train_shuffle,
-                shuffle_seed=eval_shuffle_seed,
-            )
-        batch_limit = (
-            None
-            if split == 'val' and eval_full_val and eval_loader is not None
-            else eval_iters
+        eval_loader = SequentialTokenLoader(
+            os.path.join(data_dir, f'{split}.bin'),
+            batch_size=batch_size,
+            block_size=block_size,
+            passes=1,
+            rank=0,
+            world_size=1,
+            device=device,
+            shuffle=split == 'train' and eval_train_shuffle,
+            shuffle_seed=eval_shuffle_seed,
         )
+        batch_limit = None if split == 'val' and eval_full_val else eval_iters
         while batch_limit is None or batches < batch_limit:
-            if eval_loader is not None:
-                if eval_loader.done:
-                    break
-                X, Y, batch_tokens = eval_loader.next_batch()
-            else:
-                X, Y = get_batch(split)
-                batch_tokens = X.numel()
+            if eval_loader.done:
+                break
+            X, Y, batch_tokens = eval_loader.next_batch()
             with ctx:
                 _, token_losses = raw_model(X, Y, loss_reduction='none')
             token_losses = token_losses.detach().double()
@@ -557,11 +515,7 @@ def get_lr(it, max_lr, floor_lr):
     )
 
 def tokens_processed():
-    return (
-        train_loader.tokens_consumed
-        if train_loader is not None
-        else iter_num * tokens_per_iter
-    )
+    return train_loader.tokens_consumed
 
 def atomic_save_checkpoint(checkpoint, path):
     temporary_path = path + '.tmp'
@@ -614,6 +568,7 @@ def evaluate_and_checkpoint(force_save=False, evaluate=True):
     global best_val_loss
     if not master_process:
         return
+    started = time.time()
     improved = False
     if evaluate:
         losses, bpb, evaluated_tokens = estimate_loss()
@@ -666,9 +621,8 @@ def evaluate_and_checkpoint(force_save=False, evaluate=True):
             'tokens_processed': tokens_processed(),
             'tracking_state': tracker.state_dict() if tracker else tracking_state,
             'experiment': experiment_record,
+            'train_loader': train_loader.state_dict(),
         }
-        if train_loader is not None:
-            checkpoint['train_loader'] = train_loader.state_dict()
         latest_path = os.path.join(out_dir, 'ckpt-latest.pt')
         print(f"saving latest checkpoint to {latest_path}")
         atomic_save_checkpoint(checkpoint, latest_path)
@@ -686,9 +640,9 @@ def evaluate_and_checkpoint(force_save=False, evaluate=True):
             rotate_step_checkpoints()
         if tracker:
             tracker.checkpoint(iter_num, tokens_processed())
+    print(f"eval/checkpoint step {iter_num} took {time.time() - started:.1f}s")
 
 # training loop
-t0 = time.time()
 local_iter_num = 0 # number of iterations in the lifetime of this process
 running_mfu = -1.0
 
@@ -701,7 +655,8 @@ if eval_only:
         destroy_process_group()
     raise SystemExit(0)
 
-while iter_num < max_iters and (train_loader is None or not train_loader.done):
+while iter_num < max_iters and not train_loader.done:
+    t0 = time.time()
     # Determine and set the independent Muon and auxiliary AdamW rates.
     if decay_lr:
         current_muon_lr = get_lr(iter_num, muon_learning_rate, muon_min_lr)
@@ -721,11 +676,7 @@ while iter_num < max_iters and (train_loader is None or not train_loader.done):
     for param_group in optimizers['adamw'].param_groups:
         param_group['lr'] = current_adamw_lr
 
-    planned_tokens = (
-        train_loader.planned_tokens(gradient_accumulation_steps)
-        if train_loader is not None
-        else tokens_per_iter
-    )
+    planned_tokens = train_loader.planned_tokens(gradient_accumulation_steps)
     if planned_tokens == 0:
         break
 
@@ -737,11 +688,7 @@ while iter_num < max_iters and (train_loader is None or not train_loader.done):
     for micro_step in range(gradient_accumulation_steps):
         if ddp:
             model.require_backward_grad_sync = (micro_step == gradient_accumulation_steps - 1)
-        if train_loader is not None:
-            X, Y, batch_tokens = train_loader.next_batch()
-        else:
-            X, Y = get_batch('train')
-            batch_tokens = X.numel()
+        X, Y, batch_tokens = train_loader.next_batch()
         with ctx:
             logits, loss_sum = model(X, Y, loss_reduction='sum')
             loss = loss_sum * ddp_world_size / planned_tokens
@@ -790,9 +737,7 @@ while iter_num < max_iters and (train_loader is None or not train_loader.done):
     local_iter_num += 1
 
     # timing and logging
-    t1 = time.time()
-    dt = t1 - t0
-    t0 = t1
+    dt = time.time() - t0
     if (iter_num - 1) % log_interval == 0:
         stats = torch.tensor(
             [iteration_loss_sum.item(), local_valid_tokens],

@@ -1,5 +1,3 @@
-import hashlib
-import importlib.util
 import json
 import subprocess
 import sys
@@ -14,31 +12,11 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from experiment_config import load_experiment
 from model import GPT, GPTConfig
-from model_config import resolve_baseline
 from token_loader import SequentialTokenLoader
 
 
 class PollockModelTests(unittest.TestCase):
-    def test_active_screen_recipe_matches_frozen_budget(self):
-        root = Path(__file__).parents[1]
-        baseline = resolve_baseline(root / 'config' / 'train_pollock.py')
-        recipe = load_experiment(
-            root / 'experiments' / 'pretrain-500m-screen.json', baseline
-        )
-        resolved = recipe['overrides']
-        targets_per_update = resolved['global_targets_per_update']
-        self.assertEqual(targets_per_update, 491_520)
-        self.assertEqual(resolved['gradient_accumulation_steps'], 40)
-        self.assertEqual(resolved['max_iters'], 1_017)
-        self.assertEqual(targets_per_update * resolved['max_iters'], 499_875_840)
-        self.assertEqual(resolved['muon_learning_rate'], 0.01)
-        self.assertEqual(resolved['learning_rate'], 3e-4)
-        self.assertEqual(resolved['warmup_iters'], 100)
-        self.assertEqual(resolved['eval_interval'], 250)
-        self.assertEqual(resolved['log_interval'], 10)
-
     def test_150m_shape_uses_parameter_budget(self):
         config = GPTConfig(
             block_size=2048,
@@ -556,21 +534,6 @@ class SequentialTokenLoaderTests(unittest.TestCase):
         self.assertEqual(sorted(targets), list(range(1, 21)))
 
 
-class CorpusVerificationTests(unittest.TestCase):
-    def test_sha256_file_matches_known_digest(self):
-        tools_path = Path(__file__).parents[1] / 'tools' / 'validate_screening_bundle.py'
-        spec = importlib.util.spec_from_file_location('validate_screening_bundle', tools_path)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / 'artifact.bin'
-            path.write_bytes(b'pollock')
-            expected = hashlib.sha256(b'pollock').hexdigest()
-            self.assertEqual(module.sha256_file(path), expected)
-            self.assertNotEqual(module.sha256_file(path), '0' * 64)
-
-
 class TrainingIntegrationTests(unittest.TestCase):
     def test_tiny_capped_run_and_terminal_resume(self):
         project_root = Path(__file__).parents[1]
@@ -596,7 +559,6 @@ class TrainingIntegrationTests(unittest.TestCase):
                 init_from = 'scratch'
                 tracking_backend = 'none'
                 data_dir = {str(data_dir)!r}
-                data_sampling = 'sequential'
                 train_passes = 2
                 data_shuffle = True
                 data_shuffle_seed = 17

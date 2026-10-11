@@ -3,11 +3,9 @@ Sample text from a trained Pollock checkpoint.
 
 $ python sample.py --out_dir=out-500m-screen --start="The history of"
 
-The tokenizer recorded in the checkpoint is used by default; character-level
-datasets fall back to their meta.pkl.
+The tokenizer recorded in the checkpoint is used by default.
 """
 import os
-import pickle
 from contextlib import nullcontext
 import torch
 from model import GPTConfig, GPT
@@ -42,10 +40,7 @@ checkpoint = torch.load(ckpt_path, map_location=device)
 gptconf = GPTConfig(**checkpoint['model_args'])
 model = GPT(gptconf)
 state_dict = checkpoint['model']
-unwanted_prefix = '_orig_mod.'
-for k,v in list(state_dict.items()):
-    if k.startswith(unwanted_prefix):
-        state_dict[k[len(unwanted_prefix):]] = state_dict.pop(k)
+state_dict = {k.removeprefix('_orig_mod.'): v for k, v in state_dict.items()}
 model.load_state_dict(state_dict)
 
 model.eval()
@@ -53,27 +48,16 @@ model.to(device)
 if compile:
     model = torch.compile(model) # requires PyTorch 2.0 (optional)
 
-# Prefer the tokenizer recorded in the checkpoint, then a character-level meta.pkl.
+# Use the tokenizer recorded in the checkpoint unless one is passed explicitly.
 config = checkpoint.get('config', {})
 tokenizer_file = tokenizer_file or config.get('tokenizer_file', '')
-if tokenizer_file:
-    from tokenizers import Tokenizer
-    print(f"Loading tokenizer from {tokenizer_file}...")
-    tokenizer = Tokenizer.from_file(tokenizer_file)
-    encode = lambda s: tokenizer.encode(s, add_special_tokens=False).ids
-    decode = lambda ids: tokenizer.decode(ids, skip_special_tokens=False)
-else:
-    meta_path = os.path.join(config.get('data_dir') or os.path.join('data', config.get('dataset', '')), 'meta.pkl')
-    if not os.path.exists(meta_path):
-        raise SystemExit("no tokenizer: pass --tokenizer_file or sample a checkpoint trained on a character-level dataset")
-    print(f"Loading meta from {meta_path}...")
-    with open(meta_path, 'rb') as f:
-        meta = pickle.load(f)
-    if 'stoi' not in meta or 'itos' not in meta:
-        raise SystemExit(f"{meta_path} has no character mapping; pass --tokenizer_file")
-    stoi, itos = meta['stoi'], meta['itos']
-    encode = lambda s: [stoi[c] for c in s]
-    decode = lambda l: ''.join([itos[i] for i in l])
+if not tokenizer_file:
+    raise SystemExit("no tokenizer: pass --tokenizer_file")
+from tokenizers import Tokenizer
+print(f"Loading tokenizer from {tokenizer_file}...")
+tokenizer = Tokenizer.from_file(tokenizer_file)
+encode = lambda s: tokenizer.encode(s, add_special_tokens=False).ids
+decode = lambda ids: tokenizer.decode(ids, skip_special_tokens=False)
 
 # encode the beginning of the prompt
 if start.startswith('FILE:'):

@@ -27,7 +27,6 @@ expected_val_tokens = 4_375_762
 expected_train_sha256 = '80fafac4ff60a2e2ae6fd8ec34ea484f2189b7a0b32a2e0163b56c665af0e666'
 expected_val_sha256 = 'f7d482b4ca25c2d7431c81303a2a803c39acaceaa5ae8171803a77db92e839f9'
 expected_tokenizer_sha256 = 'bb96bcd6f0113dada708888d7c74f3327f6e7057268447993287bced04880984'
-data_sampling = 'sequential'
 train_passes = 1
 data_shuffle = True
 data_shuffle_seed = 1337

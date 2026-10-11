@@ -79,6 +79,8 @@ python tools/validate_screening_bundle.py \
   --output data/screening_500m_gollem_v5/verification.json
 ```
 
+Integrity checks (hashes, sizes, manifests, tokenizer, provenance) are fatal for every experiment. The frozen-recipe checks (plan arm, budget, one GPU, `target_tokens + 1` train tokens) apply only when `--experiment` is the plan's arm, `experiments/pretrain-500m-screen.json`; the output records this as `screen_arm`.
+
 Run the local suite:
 
 ```sh
@@ -161,7 +163,7 @@ Launch (tracking is off by default; add `TRAIN_TRACKING=fabryka` to stream metri
 tools/launch_training.sh scratch experiments/pretrain-500m-screen.json
 ```
 
-The launcher refuses to run unless the bundle hashes pass, exactly one H100 is visible, native BF16 is available, PyTorch is `2.14.0+cu130`, `torch.optim.Muon` exists, and the storage preflight passes. With `TRAIN_TRACKING=fabryka` it also requires `FABRYKA_API_KEY`, loaded without printing it.
+The launcher refuses to run unless the bundle hashes pass, the visible H100 count matches the experiment's `expected_world_size` (one for the frozen screen), native BF16 is available, PyTorch is `2.14.0+cu130`, `torch.optim.Muon` exists, and the storage preflight passes. With `TRAIN_TRACKING=fabryka` it also requires `FABRYKA_API_KEY`, loaded without printing it.
 
 ## Documentation
 

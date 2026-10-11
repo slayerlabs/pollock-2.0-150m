@@ -11,7 +11,7 @@ from typing import Any, Mapping
 
 
 SCHEMA_VERSION = 3
-SUPPORTED_SCHEMA_VERSIONS = {1, 2, SCHEMA_VERSION}
+SUPPORTED_SCHEMA_VERSIONS = {2, SCHEMA_VERSION}
 NAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 EXPERIMENT_RESOLVED_KEYS = (
@@ -205,40 +205,33 @@ def load_experiment(path: str | Path, baseline: Mapping[str, Any]) -> dict[str, 
     muon_lr = _require_number(muon["learning_rate"], "optimizer.muon.learning_rate")
     muon_min_lr = _require_number(muon["min_learning_rate"], "optimizer.muon.min_learning_rate")
     muon_weight_decay = _require_number(muon["weight_decay"], "optimizer.muon.weight_decay")
-    momentum = muon["momentum"]
-    if schema_version == 1:
-        muon_momentum = _require_number(momentum, "optimizer.muon.momentum")
-        muon_momentum_start = muon_momentum
-        momentum_warmup_targets = 0
-        momentum_warmup_iters = 0
-    else:
-        momentum = _require_object(momentum, "optimizer.muon.momentum")
-        _require_exact_keys(
-            momentum,
-            {"start", "end", "warmup_targets"},
-            "optimizer.muon.momentum",
+    momentum = _require_object(muon["momentum"], "optimizer.muon.momentum")
+    _require_exact_keys(
+        momentum,
+        {"start", "end", "warmup_targets"},
+        "optimizer.muon.momentum",
+    )
+    muon_momentum_start = _require_number(
+        momentum["start"], "optimizer.muon.momentum.start"
+    )
+    muon_momentum = _require_number(
+        momentum["end"], "optimizer.muon.momentum.end"
+    )
+    momentum_warmup_targets = _require_int(
+        momentum["warmup_targets"],
+        "optimizer.muon.momentum.warmup_targets",
+        minimum=0,
+    )
+    momentum_warmup_iters = _exact_updates(
+        momentum_warmup_targets,
+        targets_per_update,
+        "optimizer.muon.momentum.warmup_targets",
+        allow_zero=True,
+    )
+    if muon_momentum_start != muon_momentum and not momentum_warmup_iters:
+        raise ExperimentConfigError(
+            "changing optimizer.muon.momentum requires a positive warmup_targets"
         )
-        muon_momentum_start = _require_number(
-            momentum["start"], "optimizer.muon.momentum.start"
-        )
-        muon_momentum = _require_number(
-            momentum["end"], "optimizer.muon.momentum.end"
-        )
-        momentum_warmup_targets = _require_int(
-            momentum["warmup_targets"],
-            "optimizer.muon.momentum.warmup_targets",
-            minimum=0,
-        )
-        momentum_warmup_iters = _exact_updates(
-            momentum_warmup_targets,
-            targets_per_update,
-            "optimizer.muon.momentum.warmup_targets",
-            allow_zero=True,
-        )
-        if muon_momentum_start != muon_momentum and not momentum_warmup_iters:
-            raise ExperimentConfigError(
-                "changing optimizer.muon.momentum requires a positive warmup_targets"
-            )
     if not 0 <= muon_momentum_start < 1 or not 0 <= muon_momentum < 1:
         raise ExperimentConfigError("optimizer.muon.momentum values must be in [0, 1)")
     if muon_momentum_start > muon_momentum:
@@ -260,37 +253,33 @@ def load_experiment(path: str | Path, baseline: Mapping[str, Any]) -> dict[str, 
         raise ExperimentConfigError("minimum learning rates cannot exceed maximum learning rates")
 
     schedule = _require_object(root["schedule"], "schedule")
-    schedule_keys = {"type", "warmup_targets", "decay_horizon_targets"}
-    if schema_version >= 2:
-        schedule_keys.add("decay_fraction")
-    _require_exact_keys(schedule, schedule_keys, "schedule")
+    _require_exact_keys(
+        schedule,
+        {"type", "warmup_targets", "decay_horizon_targets", "decay_fraction"},
+        "schedule",
+    )
     schedule_type = schedule["type"]
-    allowed_schedule_types = {"constant", "cosine", "linear"}
-    if schema_version >= 2:
-        allowed_schedule_types.add("wsd")
+    allowed_schedule_types = {"constant", "cosine", "linear", "wsd"}
     if schedule_type not in allowed_schedule_types:
         raise ExperimentConfigError(
             f"schedule.type must be one of {sorted(allowed_schedule_types)}"
         )
-    if schema_version == 1:
-        decay_fraction = 0.0
-    else:
-        raw_decay_fraction = schedule["decay_fraction"]
-        if schedule_type == "wsd":
-            decay_fraction = _require_number(
-                raw_decay_fraction,
-                "schedule.decay_fraction",
+    raw_decay_fraction = schedule["decay_fraction"]
+    if schedule_type == "wsd":
+        decay_fraction = _require_number(
+            raw_decay_fraction,
+            "schedule.decay_fraction",
+        )
+        if not 0 < decay_fraction <= 1:
+            raise ExperimentConfigError(
+                "schedule.decay_fraction must be in (0, 1] for wsd"
             )
-            if not 0 < decay_fraction <= 1:
-                raise ExperimentConfigError(
-                    "schedule.decay_fraction must be in (0, 1] for wsd"
-                )
-        else:
-            if raw_decay_fraction is not None:
-                raise ExperimentConfigError(
-                    "schedule.decay_fraction must be null unless schedule.type is wsd"
-                )
-            decay_fraction = 0.0
+    else:
+        if raw_decay_fraction is not None:
+            raise ExperimentConfigError(
+                "schedule.decay_fraction must be null unless schedule.type is wsd"
+            )
+        decay_fraction = 0.0
     warmup_targets = _require_int(schedule["warmup_targets"], "schedule.warmup_targets", minimum=0)
     decay_targets = _require_int(schedule["decay_horizon_targets"], "schedule.decay_horizon_targets")
     warmup_iters = _exact_updates(
@@ -338,17 +327,19 @@ def load_experiment(path: str | Path, baseline: Mapping[str, Any]) -> dict[str, 
         checkpoint_best = checkpoint["save_best"]
 
     initialization = _require_object(root["initialization"], "initialization")
-    initialization_keys = {
-        "source",
-        "checkpoint",
-        "seed",
-        "distribution",
-        "std",
-        "residual_scaling",
-    }
-    if schema_version >= 2:
-        initialization_keys.add("zero_output_projections")
-    _require_exact_keys(initialization, initialization_keys, "initialization")
+    _require_exact_keys(
+        initialization,
+        {
+            "source",
+            "checkpoint",
+            "seed",
+            "distribution",
+            "std",
+            "residual_scaling",
+            "zero_output_projections",
+        },
+        "initialization",
+    )
     init_source = initialization["source"]
     if init_source not in {"scratch", "checkpoint"}:
         raise ExperimentConfigError("initialization.source must be scratch or checkpoint")
@@ -371,9 +362,7 @@ def load_experiment(path: str | Path, baseline: Mapping[str, Any]) -> dict[str, 
     residual_scale = initialization["residual_scaling"]
     if residual_scale not in {"gpt2", "none"}:
         raise ExperimentConfigError("initialization.residual_scaling must be gpt2 or none")
-    zero_output_projections = (
-        initialization["zero_output_projections"] if schema_version >= 2 else []
-    )
+    zero_output_projections = initialization["zero_output_projections"]
     if not isinstance(zero_output_projections, list):
         raise ExperimentConfigError("initialization.zero_output_projections must be a list")
     if any(not isinstance(name, str) for name in zero_output_projections):

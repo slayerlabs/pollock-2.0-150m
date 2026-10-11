@@ -22,7 +22,7 @@
   "inputs": {
     "config": {
       "path": "config/train_pollock.py",
-      "sha256": "b3a41f3ad6068038f7f8d9b3593fa01b304f79cc3ca070ffa2146d4cd6315039"
+      "sha256": "6c65b0da9645a1d767c15ce0c17d44c6aa3f4eb10e328b1474f632ff9a864e8c"
     },
     "corpus_manifest": {
       "path": "data/screening_500m_gollem_v5/manifest.json",
@@ -38,6 +38,7 @@
     }
   },
   "schema_version": 1,
+  "screen_arm": true,
   "status": "pass",
   "tokenizer": {
     "sha256": "bb96bcd6f0113dada708888d7c74f3327f6e7057268447993287bced04880984",

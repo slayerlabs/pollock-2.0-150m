@@ -4,11 +4,7 @@ Importing tools.benchmark_ddp must not initialize torch.distributed; these
 tests run on machines without CUDA and without a process group.
 """
 
-import sys
 import unittest
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools.benchmark_ddp import (
     COMPILE_MODES,

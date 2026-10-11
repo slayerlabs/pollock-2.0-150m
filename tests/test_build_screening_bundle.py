@@ -1,5 +1,4 @@
 import hashlib
-import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,13 +8,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
 
-
-ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location(
-    'build_screening_bundle', ROOT / 'tools' / 'data_prep' / 'build_screening_bundle.py'
-)
-builder = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(builder)
+from tools.data_prep import build_screening_bundle as builder
 
 
 def tiny_tokenizer():

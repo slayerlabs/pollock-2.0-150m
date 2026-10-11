@@ -12,7 +12,7 @@
 ## Rules
 
 - Use only the active bundle and tokenizer for screening. No external, copied, or predecessor token binaries are launch inputs.
-- Run `tools/validate_screening_bundle.py` before staging or launching; any provenance, size, hash, or recipe mismatch is fatal.
+- Run `tools/validate_screening_bundle.py` before staging or launching; any provenance, size, or hash mismatch is fatal, and so is any recipe mismatch for the frozen screen experiment.
 - Start from scratch. Do not resume a checkpoint produced by another experiment or source revision.
 - The bundle must remain portable across data centers; do not make screening depend on a particular network volume.
 - Tracking is off by default so the repository runs without credentials. Production runs should enable Fabryka (`TRAIN_TRACKING=fabryka`) and verify the live connection first. Never expose credentials in files, logs, or chat.

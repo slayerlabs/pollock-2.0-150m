@@ -92,7 +92,6 @@ class CheckpointScheduleTests(unittest.TestCase):
                 init_from = 'scratch'
                 tracking_backend = 'none'
                 data_dir = {str(data_dir)!r}
-                data_sampling = 'sequential'
                 train_passes = 2
                 gradient_accumulation_steps = 2
                 batch_size = 2

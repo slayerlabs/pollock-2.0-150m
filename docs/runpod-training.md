@@ -50,9 +50,9 @@ Run these before launching anything:
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-`validate_screening_bundle.py` re-checks every corpus/tokenizer hash and the
-resolved experiment against `screening_corpus_plan.json` and
-`experiments/pretrain-500m-screen.json`; any mismatch is fatal.
+`validate_screening_bundle.py` re-checks every corpus/tokenizer hash; any
+mismatch is fatal. For the plan's arm (`experiments/pretrain-500m-screen.json`)
+it also checks the resolved experiment against `screening_corpus_plan.json`.
 
 ### Optional: experiment tracking
 

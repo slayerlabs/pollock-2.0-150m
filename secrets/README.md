@@ -17,7 +17,7 @@ does not expose secret creation.
 
 For a temporary Pod, transfer the file without displaying it and run
 `tools/install_fabryka_env.sh SOURCE_FILE`. The default target is
-`$HOME/.config/pollock/fabryka.env` on the Pod's ephemeral container disk. The
+`$HOME/.config/pretraining/fabryka.env` on the Pod's ephemeral container disk. The
 installer validates allowed keys and effective permissions without printing
 values; if the target filesystem does not honor `0600`, it removes the target
 and fails.

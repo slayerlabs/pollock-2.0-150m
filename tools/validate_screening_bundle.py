@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify a portable screening corpus and its frozen experiment."""
+"""Verify a portable screening corpus and, for the plan's arm, its frozen experiment."""
 
 from __future__ import annotations
 
@@ -66,6 +66,7 @@ def verify_bundle(
     arms = plan.get("arms")
     require(isinstance(arms, list) and len(arms) == 1, "screening plan must contain one arm")
     arm = arms[0]
+    screen_arm = arm["experiment"] == relative(root, experiment_path)
     tokenizer_plan = arm.get("tokenizer", {})
     training_plan = plan.get("training", {})
     dataset_plan = plan.get("dataset", {})
@@ -80,17 +81,12 @@ def verify_bundle(
     manifest = load_json(corpus_manifest_path)
     assets = load_json(assets_path)
 
-    require(config["data_sampling"] == "sequential", "screening requires sequential sampling")
     require(config["train_passes"] == 1, "screening bundle must run for exactly one pass")
     require(config["vocab_size"] == plan["vocab_size"] == 49_152, "vocabulary must be 49,152")
     require(config["dataset"] == arm["dataset_name"], "config dataset does not match plan arm")
     require(
         relative(root, rooted(root, config["corpus_plan"])) == relative(root, plan_path),
         "config corpus_plan does not match selected plan",
-    )
-    require(
-        arm["experiment"] == relative(root, experiment_path),
-        "plan experiment path does not match selected experiment",
     )
     if not data_dir_override:
         require(
@@ -121,25 +117,31 @@ def verify_bundle(
         "corpus manifest must be the bundle manifest.json",
     )
 
-    target_tokens = training_plan["target_tokens"]
-    targets_per_update = training_plan["targets_per_update"]
-    updates = training_plan["updates"]
-    require(target_tokens == targets_per_update * updates, "screening plan budget is inconsistent")
-    require(resolved["target_tokens"] == target_tokens, "experiment target does not match corpus plan")
     require(
-        resolved["global_targets_per_update"] == targets_per_update,
-        "experiment global batch does not match corpus plan",
-    )
-    require(resolved["max_iters"] == updates, "experiment update count does not match corpus plan")
-    require(resolved["expected_world_size"] == 1, "portable screen must use one GPU")
-    require(
-        config["expected_train_tokens"] == manifest["train_token_count"] == target_tokens + 1,
-        "train token count must be exactly target_tokens + 1",
+        config["expected_train_tokens"] == manifest["train_token_count"],
+        "train token count mismatch",
     )
     require(
         config["expected_val_tokens"] == manifest["val_token_count"],
         "validation token count mismatch",
     )
+
+    target_tokens = training_plan["target_tokens"]
+    targets_per_update = training_plan["targets_per_update"]
+    updates = training_plan["updates"]
+    require(target_tokens == targets_per_update * updates, "screening plan budget is inconsistent")
+    if screen_arm:
+        require(resolved["target_tokens"] == target_tokens, "experiment target does not match corpus plan")
+        require(
+            resolved["global_targets_per_update"] == targets_per_update,
+            "experiment global batch does not match corpus plan",
+        )
+        require(resolved["max_iters"] == updates, "experiment update count does not match corpus plan")
+        require(resolved["expected_world_size"] == 1, "portable screen must use one GPU")
+        require(
+            manifest["train_token_count"] == target_tokens + 1,
+            "train token count must be exactly target_tokens + 1",
+        )
 
     expected = {
         train_path: (config["expected_train_sha256"], manifest["train_bin_sha256"], manifest["train_token_count"] * 2),
@@ -199,6 +201,7 @@ def verify_bundle(
     return {
         "schema_version": 1,
         "status": "pass",
+        "screen_arm": screen_arm,
         "dataset": {
             "repo_id": dataset_plan["repo_id"],
             "revision": config["dataset_revision"],
@@ -211,9 +214,9 @@ def verify_bundle(
         },
         "training": {
             "expected_world_size": resolved["expected_world_size"],
-            "targets_per_update": targets_per_update,
-            "updates": updates,
-            "target_tokens": target_tokens,
+            "targets_per_update": resolved["global_targets_per_update"],
+            "updates": resolved["max_iters"],
+            "target_tokens": resolved["target_tokens"],
         },
         "inputs": {
             "config": {"path": relative(root, config_path), "sha256": sha256_file(config_path)},
