@@ -180,4 +180,4 @@ The training loop, configurator, and sampling script derive from [nanoGPT](https
 
 ## License
 
-Source code is MIT-licensed under `LICENSE`, which retains the nanoGPT copyright notice as the license requires. Dataset, tokenizer, and resulting-weight rights remain governed by their upstream sources and are not granted by the source-code license.
+Source code is licensed under the Apache License, Version 2.0 (`LICENSE`). `NOTICE` retains the MIT copyright and permission notice of nanoGPT, from which parts of the code derive. Dataset, tokenizer, and resulting-weight rights remain governed by their upstream sources and are not granted by the source-code license.

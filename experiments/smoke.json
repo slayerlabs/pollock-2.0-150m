@@ -1,0 +1,53 @@
+{
+  "schema_version": 2,
+  "name": "smoke",
+  "batch": {
+    "expected_world_size": 1,
+    "micro_batch_size_per_rank": 6,
+    "targets_per_update": 491520
+  },
+  "optimizer": {
+    "muon": {
+      "learning_rate": 0.01,
+      "min_learning_rate": 0.0,
+      "weight_decay": 0.1,
+      "momentum": {
+        "start": 0.85,
+        "end": 0.95,
+        "warmup_targets": 983040
+      }
+    },
+    "adamw": {
+      "learning_rate": 0.0003,
+      "min_learning_rate": 0.0,
+      "weight_decay": 0.01,
+      "betas": [
+        0.8,
+        0.95
+      ]
+    },
+    "gradient_clip": 1.0
+  },
+  "schedule": {
+    "type": "wsd",
+    "warmup_targets": 491520,
+    "decay_horizon_targets": 2457600,
+    "decay_fraction": 0.2
+  },
+  "run": {
+    "target_tokens": 2457600,
+    "checkpoint_keep": 1
+  },
+  "initialization": {
+    "source": "scratch",
+    "checkpoint": null,
+    "seed": 1337,
+    "distribution": "normal",
+    "std": 0.02,
+    "residual_scaling": "gpt2",
+    "zero_output_projections": [
+      "attention",
+      "mlp"
+    ]
+  }
+}

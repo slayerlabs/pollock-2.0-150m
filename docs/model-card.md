@@ -90,4 +90,4 @@ print(tokenizer.decode(output[0]))
 
 ## License
 
-The training code is MIT-licensed. Dataset, tokenizer, and weight rights remain governed by their upstream sources; this card does not grant additional rights.
+The training code is licensed under the Apache License, Version 2.0. Dataset, tokenizer, and weight rights remain governed by their upstream sources; this card does not grant additional rights.
